@@ -26,27 +26,44 @@ logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 
 s3 = boto3.client('s3')
-comprehend = boto3.client('comprehend')
+bedrock_runtime = boto3.client('bedrock-runtime')
 firehose = boto3.client('firehose')
 
 male_names = ["Michael","Patrick","Stefan","Daniel","Thomas","Christoph","Dominik","Lukas","Philip","Florian","Manuel","Andreas","Alexander","Markus","Martin","Matthias","Christian","Mario","Bernhard","Johannes","Maximilian","Benjamin","Raphael","Peter","Christopher","René","Simon","Marco","Fabian","Julian","Marcel","Georg","Jakob","Tobias","Clemens","Robert","Oliver","Paul","Jürgen","Wolfgang","Felix","Josef","Hannes","Roman","Gerald","Sascha","Franz","Klaus","Pascal","Roland","Richard","Gregor","Harald","Gerhard","Armin","Gabriel","Marc","Alex","Alexis","Antonio","Austin","Beau","Beckett","Bentley","Brayden","Bryce","Caden","Caleb","Camden","Cameron","Carter","Casey","Cash","Charles","Charlie","Chase","Clark","Cohen","Connor","Cooper","David","Dawson","Declan","Dominic","Drake","Drew","Dylan","Edward","Eli","Elijah","Elliot","Emerson","Emmett","Ethan","Evan","Ezra","Felix","Gage","Gavin","Gus","Harrison","Hayden","Henry","Hudson","Hunter","Isaac","Jace","Jack","Jackson","Jacob","James","Jase","Jayden","John","Jonah","Joseph","Kai","Kaiden","Kingston","Levi","Liam","Logan","Lucas","Luke","Marcus","Mason","Matthew","Morgan","Nate","Nathan","Noah","Nolan","Oliver","Owen","Parker","Raphaël","Riley","Ryan","Samuel","Sebastian","Seth","Simon","Tanner","Taylor","Theo","Tristan","Turner","Ty","William","Wyatt"]
-female_names = ["Julia","Lisa","Stefanie","Katharina","Melanie","Christina","Sabrina","Sarah","Anna","Sandra","Katrin","Carina","Bianca","Nicole","Jasmin","Kerstin","Tanja","Jennifer","Verena","Daniela","Theresa","Viktoria","Elisabeth","Nadine","Nina","Tamara","Madalena","Claudia","Jacquelina","Machaela","Martina","Denise","Barbara","Bettina","Alexandra","Cornelia","Maria","Vanessa","Andrea","Johanna","Eva","Natalie","Sabine","Isabella","Anja","Simone","Janine","Marlene","Patricia","Petra","Laura","Yvonne","Manuela","Karin","Birgit","Caroline","Tine","Carmen","Abigail","Adalyn","Aleah","Alexa","Alexis","Alice","Alyson","Amelia","Amy","Anabelle","Anna","Annie","Aria","Aubree","Ava","Ayla","Brielle","Brooke","Brooklyn","Callie","Camille","Casey","Charlie","Charlotte","Chloe","Claire","Danica","Elizabeth","Ella","Ellie","Elly","Emersyn","Emily","Emma","Evelyn","Felicity","Fiona","Florence","Georgia","Hailey","Haley","Isla","Jessica","Jordyn","Juliette","Kate","Katherine","Kayla","Keira","Kinsley","Kyleigh","Lauren","Layla","Lea","Leah","Lexi","Lily","Lydia","Lylah","Léa","Macie","Mackenzie","Madelyn","Madison","Maggie","Marley","Mary","Maya","Meredith","Mila","Molly","Mya","Olivia","Paige","Paisley","Peyton","Piper","Quinn","Rebekah","Rosalie","Ruby","Sadie","Samantha","Savannah","Scarlett","Selena","Serena","Sofia","Sophia","Sophie","Stella","Summer","Taylor","Tessa","Victoria","Violet","Zoey","Zoé"]
-surnames = ["Silva","Lopez","Rodrigues","Jones","Martinez","Hernandez","Abbot","Ross","Pitt","Foster","Gruber","Huber","Bauer","Wagner","Müller","Pichler","Steiner","Moser","Mayer","Hofer","Leitner","Berger","Fuchs","Eder","Fischer","Schmid","Winkler","Weber","Schwarz","Maier","Schneider","Reiter","Mayr","Schmidt","Wimmer","Egger","Brunner","Lang","Baumgartner","Auer","Binder","Lechner","Wolf","Novak","Wallner","Aigner","Ebner","Koller","Lehner","Haas","Schuster","Anderson","Bergeron","Bouchard","Boucher","Butler","Santiago","Cruz","Brown","Bélanger","Campbell","Chan","Clark","Cote","Fortin","Gagnon","Gagné","Gauthier","Chu","Yong","Girard","Johnson","Jones","Lam","Lavoie","Lavoie","Leblanc","Lee","Li","Lévesque","Martin","Morin","Ortega","Ouellet","Paquette","Patel","Pelletier","Roy","Simard","Smith","Taylor","Thompson","Tremblay","White","Williams","Wilson","Wong"]
+female_names = ["Julia","Lisa","Stefanie","Katharina","Melanie","Christina","Sabrina","Sarah","Anna","Sandra","Katrin","Carina","Bianca","Nicole","Jasmin","Kerstin","Tanja","Jennifer","Verena","Daniela","Theresa","Viktoria","Elisabeth","Nadine","Nina","Tamara","Madalena","Claudia","Jacquelina","Mach","Marie","Marlene","Eva","Sophie","Magdalena","Karin","Barbara","Alexandra","Laura","Isabella","Lena","Michelle","Anja","Vanessa","Simone","Teresa","Michaela","Corinna","Hannah","Petra","Marina","Patricia","Andrea","Martina","Manuela","Angela","Monika","Diana","Christine","Denise","Natalie","Yvonne","Franziska","Iris","Sonja","Angelika","Bettina","Sylvia","Doris","Christa","Renate","Susanne","Birgit","Helga","Ingrid","Elke","Heike","Silvia","Beate","Brigitte","Ute","Annette","Gisela","Hildegard","Edith","Elfriede","Gertrud","Johanna","Maria","Anna","Emma","Sophia","Olivia","Ava","Mia","Isabella","Riley","Aria","Zoe","Lily","Chloe","Layla","Madison","Ella","Nora","Leah","Grace","Scarlett","Camila","Penelope","Victoria","Aubrey","Lucy","Evelyn","Claire","Stella","Skylar","Hannah","Addison","Ellie","Natalie","Audrey","Lillian","Brooklyn","Samantha","Maya","Aaliyah","Savannah","Anna","Kennedy","Autumn","Naomi","Hailey","Piper","Ruby","Serenity","Eva","Genesis","Ariana","Madelyn","Lydia","Bella","Alexa","Peyton","Kaylee","Clara","Allison","Gabriella","Sophie","Sadie","Arianna","Caroline","Emilia"]
+surnames = ["Silva","Lopez","Rodrigues","Jones","Martinez","Hernandez","Abbot","Ross","Pitt","Foster","Gruber","Huber","Bauer","Wagner","Müller","Pichler","Steiner","Moser","Mayer","Hofer","Leitner","Berger","Fuchs","Eder","Fischer","Schmid","Winkler","Weber","Schwarz","Maier","Schneider","Reiter","Mayr","Schmidt","Egger","Wimmer","Wallner","Koller","Lechner","Brunner","Lang","Baumgartner","Binder","Auer","Wolf","Ebner","Jäger","Grabner","Decker","Haas","Horvath","Kovacs","Novak","Sommer","Graf","Schuster","Lehner","Weiss","Böhm","König","Pfeifer","Hofmann","Winter","Schubert","Koch","Kraus","Schreiber","Klein","Hofbauer","Zimmermann","Roth","Holzer","Kramer","Neumann","Öztürk","Deniz","Yılmaz","Aslan","Demir","Celik"]
 
 def GetDominantLanguage(tweet_text):
     language = "en"
-    score = 0
     try:                
         if len(tweet_text) > 25:
-            response = comprehend.detect_dominant_language(
-                Text=tweet_text
+            # Construct prompt for Bedrock to detect language
+            prompt = "Human: Analyze the following text and identify its primary language. Return only the ISO 639-1 language code (e.g., 'en' for English, 'es' for Spanish, 'fr' for French, 'de' for German, 'pt' for Portuguese, 'ja' for Japanese, etc.).\n\nText: " + tweet_text + "\n\nAssistant: Language code:"
+            
+            # Call Bedrock API with Claude 3 Haiku
+            request_body = {
+                "anthropic_version": "bedrock-2023-05-31",
+                "max_tokens": 10,
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": prompt
+                    }
+                ]
+            }
+            
+            response = bedrock_runtime.invoke_model(
+                modelId='anthropic.claude-3-haiku-20240307-v1:0',
+                body=json.dumps(request_body)
             )
-            for l in response["Languages"]:
-                lcode = l["LanguageCode"]
-                lscore = l["Score"]
-                if lscore > score:
-                    score = lscore
-                    language = lcode
+            
+            # Parse response
+            response_body = json.loads(response['body'].read())
+            language_code = response_body['content'][0]['text'].strip().lower()
+            
+            # Validate language code format (2-letter ISO 639-1)
+            if len(language_code) == 2 and language_code.isalpha():
+                language = language_code
             
             return language
 
@@ -59,16 +76,44 @@ def GetDominantLanguage(tweet_text):
 
 def GetSentiment(tweet_text, language_code):
     try:
-        response = comprehend.detect_sentiment(
-            Text=tweet_text,
-            LanguageCode=language_code
+        # Construct prompt for Bedrock to analyze sentiment
+        prompt = "Human: Analyze the sentiment of the following text. Return ONLY one of these four words: POSITIVE, NEGATIVE, NEUTRAL, or MIXED.\n\nText: " + tweet_text + "\n\nAssistant: Sentiment:"
+        
+        # Call Bedrock API with Claude 3 Haiku
+        request_body = {
+            "anthropic_version": "bedrock-2023-05-31",
+            "max_tokens": 10,
+            "messages": [
+                {
+                    "role": "user",
+                    "content": prompt
+                }
+            ]
+        }
+        
+        response = bedrock_runtime.invoke_model(
+            modelId='anthropic.claude-3-haiku-20240307-v1:0',
+            body=json.dumps(request_body)
         )
-
-        return response["Sentiment"]
+        
+        # Parse response
+        response_body = json.loads(response['body'].read())
+        sentiment = response_body['content'][0]['text'].strip().upper()
+        
+        # Validate sentiment is one of the expected values
+        valid_sentiments = ['POSITIVE', 'NEGATIVE', 'NEUTRAL', 'MIXED']
+        if sentiment in valid_sentiments:
+            return sentiment
+        else:
+            # If response doesn't match, try to extract the sentiment
+            for valid_sentiment in valid_sentiments:
+                if valid_sentiment in sentiment:
+                    return valid_sentiment
+            return 'NEUTRAL'  # Default fallback
 
     except Exception as e:
         logger.error('Something went wrong: ' + str(e))        
-        return 'Unknow'
+        return 'NEUTRAL'
     
 @metric_scope
 def handler(event, context, metrics):
@@ -88,7 +133,7 @@ def handler(event, context, metrics):
         fdata["first_name"] = 'NULL'
         fdata["last_name"] = 'NULL'
         logger.info('## Sentiment Analysis for ' + event_data["tweet_id"])
-        xray_recorder.begin_subsegment('## Comprehend Calls')
+        xray_recorder.begin_subsegment('## Bedrock Calls')
         language = GetDominantLanguage(event_data["full_text"])        
         sentiment = GetSentiment(event_data["full_text"],language)
         xray_recorder.end_subsegment()

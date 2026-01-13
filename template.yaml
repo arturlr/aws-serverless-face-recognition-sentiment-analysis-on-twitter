@@ -379,7 +379,11 @@ Resources:
             ParameterName: !Ref SSMParameterPrefix
         - FirehoseCrudPolicy:
             DeliveryStreamName: "*"        
-        - ComprehendBasicAccessPolicy: {}
+        - Statement:
+            - Effect: Allow
+              Action:
+                - bedrock:InvokeModel
+              Resource: !Sub 'arn:aws:bedrock:${AWS::Region}::foundation-model/anthropic.claude-3-haiku-20240307-v1:0'
         - S3CrudPolicy:
             BucketName:
               !Ref Bucket
