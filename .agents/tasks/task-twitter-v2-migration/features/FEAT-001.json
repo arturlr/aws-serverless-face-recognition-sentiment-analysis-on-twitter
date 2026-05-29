@@ -1,0 +1,31 @@
+{
+  "id": "FEAT-001",
+  "type": "feat",
+  "description": "Migrate the poller Lambda from python-twitter (v1.1 API) to tweepy (X API v2), update authentication to use Bearer Token for App-only access, update the SAM template for new credentials, and transform v2 responses to match the format expected by the parser Lambda downstream.",
+  "status": "in_progress",
+  "steps": [
+    "Step 1 - Update lambdas/poller/requirements.txt: Replace 'python-twitter' with 'tweepy' (keep 'requests' and 'boto3').",
+    "Step 2 - Rewrite lambdas/poller/index.py to use tweepy v2 Client: (a) Replace 'import twitter' with 'import tweepy'. (b) Replace _create_twitter_api() to fetch a bearer_token from SSM parameter '/{prefix}/bearer_token' and create a tweepy.Client(bearer_token=...). (c) Replace the search() function to use client.search_recent_tweets(query=search_text, max_results=100, since_id=since_id, expansions=['attachments.media_keys'], media_fields=['url','type','media_key'], tweet_fields=['id','text','attachments']). (d) Update _search_batches() to handle the v2 response format: tweets come in response.data, media in response.includes['media']. Build a media lookup dict from media_key to media object. (e) Transform each tweet into the v1.1-compatible format that parser expects: construct objects with 'full_text' (from tweet.text) and 'extended_entities.media' array (from matched media objects with 'media_url_https' mapped from media.url, 'type' from media.type, 'id_str' from tweet.id + '_' + media.media_key to ensure uniqueness). (f) Update pagination: v2 search_recent_tweets supports since_id parameter directly and returns response.meta['newest_id'] for checkpoint (replaces search_metadata.max_id). Handle response.meta.get('next_token') for multi-page results within a single poll. (g) Keep the SSM parameter names for consumer_key and consumer_secret as fallback documentation, but add the new bearer_token parameter. The module-level TWITTER variable should become a tweepy.Client instance.",
+    "Step 3 - Update template.yaml: (a) In the Parameters section, keep SSMParameterPrefix as-is (it already supports the /{prefix}/* pattern). (b) Add a comment noting bearer_token is required at /{prefix}/bearer_token. (c) No changes needed to the Poller resource IAM policy since it already grants ssm:GetParameters on arn:...parameter/${SSMParameterPrefix}/* which covers the new bearer_token parameter. (d) Update the Runtime from python3.8 to python3.9 in the Globals section (python3.8 is deprecated and tweepy requires 3.7+, but 3.9 is a safe modern choice that SAM supports).",
+    "Step 4 - Update README.md: (a) In 'Step 1: Create the Twitter API keys' section, update instructions to reference the X Developer Portal (developer.x.com) instead of developer.twitter.com. (b) Add instructions to generate/copy the Bearer Token from the developer portal. (c) Add the new SSM put-parameter command for bearer_token. (d) Note that the app now uses X API v2 (search_recent_tweets endpoint) with App-only authentication. (e) Update any references to 'Twitter' API to 'X' API where contextually appropriate."
+  ],
+  "acceptance_criteria": [
+    "lambdas/poller/requirements.txt contains 'tweepy' and does NOT contain 'python-twitter'",
+    "lambdas/poller/index.py imports tweepy (not twitter), creates a tweepy.Client with bearer_token, and calls search_recent_tweets",
+    "The poller transforms v2 response data into objects with 'full_text' and 'extended_entities.media[].media_url_https' fields matching what lambdas/parser/index.py expects",
+    "Pagination uses since_id for checkpoint and handles next_token for multi-page results",
+    "template.yaml is valid YAML and references the SSM parameter path that covers bearer_token",
+    "README.md documents the bearer_token SSM parameter and updated developer portal instructions",
+    "Python syntax is valid - the module can be parsed without errors"
+  ],
+  "verification": [
+    "Run: cd /projects/sandbox/aws-serverless-face-recognition-sentiment-analysis-on-twitter && python3 -c \"import ast; ast.parse(open('lambdas/poller/index.py').read()); print('Poller syntax OK')\"",
+    "Run: cd /projects/sandbox/aws-serverless-face-recognition-sentiment-analysis-on-twitter && python3 -c \"import yaml; yaml.safe_load(open('template.yaml')); print('Template YAML OK')\"",
+    "Run: pip install tweepy && python3 -c \"import tweepy; c = tweepy.Client(bearer_token='test'); print('Tweepy import OK')\"",
+    "Run: grep -q 'tweepy' lambdas/poller/requirements.txt && echo 'tweepy in requirements' || echo 'MISSING tweepy'",
+    "Run: grep -q 'bearer_token' lambdas/poller/index.py && echo 'bearer_token referenced' || echo 'MISSING bearer_token reference'",
+    "Run: grep -q 'search_recent_tweets' lambdas/poller/index.py && echo 'v2 search endpoint used' || echo 'MISSING v2 search call'"
+  ],
+  "blocked_reason": null,
+  "findings": ""
+}

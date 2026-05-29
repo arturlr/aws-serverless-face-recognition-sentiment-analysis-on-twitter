@@ -24,44 +24,39 @@ This app is deployed through AWS CloudFormation with an additional Vue.js applic
 - npm to be able to build the Vue.js app
 - [AWS cli](https://docs.aws.amazon.com/cli/latest/userguide/cli-chap-install.html) to be able to interact with the AWS resources
 - AWS Account and permissition to create the resources.
-- Python 3.8 or Docker installed in your local machine.
+- Python 3.9 or Docker installed in your local machine.
 
-### Step 1: Create the Twitter API keys
+### Step 1: Create the X API keys
 
-1. The solution requires the following Twitter API Keys: Consumer Key (API Key, Consumer Secret (AP I Secret), Access Token, and Access Token Secret. The following steps walk you through registering the app with your Twitter account to create these values.
-   - Create a Twitter account if you do not already have one
-   - Register a new application with your Twitter account:
-     - Go to https://developer.twitter.com/en/portal/projects-and-apps
+1. The solution uses the X API v2 (search_recent_tweets endpoint) with App-only authentication via a Bearer Token. Follow these steps to obtain your Bearer Token from the X Developer Portal:
+   - Create an X (formerly Twitter) account if you do not already have one
+   - Register a new application with your X account:
+     - Go to https://developer.x.com/en/portal/projects-and-apps
      - Click "Create New App"
      - Under Name, enter something descriptive (but unique), e.g., aws-serverless-twitter-es
      - Enter a description
      - Under Website, you can enter https://github.com/awslabs/aws-serverless-twitter-event-source
      - Leave Callback URL blank
-     - Read and agree to the Twitter Developer Agreement
-     - Click "Create your Twitter application"
-   - (Optional, but recommended) Restrict the application permissions to read only
-     - From the detail page of your Twitter application, click the "Permissions" tab
-     - Under the "Access" section, make sure "Read only" is selected and click the "Update Settings" button
-   - Generate an access token:
-     - From the detail page of your Twitter application, click the "Keys and Access Tokens" tab
-     - On this tab, you will already see the Consumer Key (API Key) and Consumer Secret (API Secret) values required by the app.
-     - Scroll down to the Access Token section and click "Create my access token"
-     - You will now have the Access Token and Access Token Secret values required by the app.
+     - Read and agree to the Developer Agreement
+     - Click "Create your application"
+   - Get your Bearer Token:
+     - From the detail page of your application, click the "Keys and Tokens" tab
+     - In the "Bearer Token" section, click "Generate" (or "Regenerate" if one already exists)
+     - Copy the Bearer Token value - this is required for the app
 
-2.  Store the keys as encrypted SecureString values in SSM Parameter Store. You can setup the required parameters via the AWS Console or using the following AWS CLI commands:
+   > **Note:** The existing consumer_key, consumer_secret, access_token, and access_token_secret SSM parameters are no longer required for the poller. The app now uses App-only authentication with a Bearer Token. You may still need those keys if you add other features later.
+
+2.  Store the Bearer Token as an encrypted SecureString value in SSM Parameter Store. You can set up the required parameter via the AWS Console or using the following AWS CLI command:
    
  ```bash
-aws ssm put-parameter --name /twitter-event-source/consumer_key --value <your consumer key value> --type SecureString --overwrite
-aws ssm put-parameter --name /twitter-event-source/consumer_secret --value <your consumer secret value> --type SecureString --overwrite
-aws ssm put-parameter --name /twitter-event-source/access_token --value <your access token value> --type SecureString --overwrite
-aws ssm put-parameter --name /twitter-event-source/access_token_secret --value <your access token secret value> --type SecureString --overwrite
+aws ssm put-parameter --name /twitter-event-source/bearer_token --value <your bearer token> --type SecureString --overwrite
   ```
 
 ### Step 2: Build all the solution's libraries dependencies
 
 1. The AWS Lambda functions requires libraries for their executions and SAM fetches and install them per each funtion. The *sam build* command creates a .aws-sam directory with the AWS SAM template, AWS Lambda function code, and any language-specific files and dependencies in a format ready to be deployed in the next step. 
    
-If you have Python 3.8 installed in your machine you can run:
+If you have Python 3.9 installed in your machine you can run:
    
 ```bash
 sam build
@@ -69,7 +64,7 @@ sam build
 
 Another option is to execute *sam build* using containers. It requires you to have docker installed :
 ```bash
-sam build --use-container --build-image amazon/aws-sam-cli-build-image-python3.8
+sam build --use-container --build-image amazon/aws-sam-cli-build-image-python3.9
 ```
 
 When the build finishes, you will receive a message like: 
