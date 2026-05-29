@@ -1,0 +1,7 @@
+{
+  "task_id": "task-twitter-v2-migration",
+  "task_description": "Migrate the application from deprecated Twitter API v1.1 (python-twitter) to X API v2 (tweepy) with Bearer Token authentication. The poller Lambda is the primary integration point with Twitter. It must be rewritten to use tweepy's v2 Client, and its output must be transformed to maintain compatibility with the downstream parser Lambda.",
+  "status": "in_progress",
+  "feature_order": ["FEAT-001"],
+  "blocked_reason": null
+}

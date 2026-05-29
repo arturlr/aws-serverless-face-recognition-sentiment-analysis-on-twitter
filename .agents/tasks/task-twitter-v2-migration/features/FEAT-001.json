@@ -2,7 +2,7 @@
   "id": "FEAT-001",
   "type": "feat",
   "description": "Migrate the poller Lambda from python-twitter (v1.1 API) to tweepy (X API v2), update authentication to use Bearer Token for App-only access, update the SAM template for new credentials, and transform v2 responses to match the format expected by the parser Lambda downstream.",
-  "status": "in_progress",
+  "status": "completed",
   "steps": [
     "Step 1 - Update lambdas/poller/requirements.txt: Replace 'python-twitter' with 'tweepy' (keep 'requests' and 'boto3').",
     "Step 2 - Rewrite lambdas/poller/index.py to use tweepy v2 Client: (a) Replace 'import twitter' with 'import tweepy'. (b) Replace _create_twitter_api() to fetch a bearer_token from SSM parameter '/{prefix}/bearer_token' and create a tweepy.Client(bearer_token=...). (c) Replace the search() function to use client.search_recent_tweets(query=search_text, max_results=100, since_id=since_id, expansions=['attachments.media_keys'], media_fields=['url','type','media_key'], tweet_fields=['id','text','attachments']). (d) Update _search_batches() to handle the v2 response format: tweets come in response.data, media in response.includes['media']. Build a media lookup dict from media_key to media object. (e) Transform each tweet into the v1.1-compatible format that parser expects: construct objects with 'full_text' (from tweet.text) and 'extended_entities.media' array (from matched media objects with 'media_url_https' mapped from media.url, 'type' from media.type, 'id_str' from tweet.id + '_' + media.media_key to ensure uniqueness). (f) Update pagination: v2 search_recent_tweets supports since_id parameter directly and returns response.meta['newest_id'] for checkpoint (replaces search_metadata.max_id). Handle response.meta.get('next_token') for multi-page results within a single poll. (g) Keep the SSM parameter names for consumer_key and consumer_secret as fallback documentation, but add the new bearer_token parameter. The module-level TWITTER variable should become a tweepy.Client instance.",
@@ -27,5 +27,5 @@
     "Run: grep -q 'search_recent_tweets' lambdas/poller/index.py && echo 'v2 search endpoint used' || echo 'MISSING v2 search call'"
   ],
   "blocked_reason": null,
-  "findings": ""
+  "findings": "All verification checks pass. Template YAML requires custom tag constructors for CloudFormation intrinsic functions (safe_load alone fails with !Equals etc), but this is expected for SAM templates. Tweepy 4.16.0 installed and validated successfully. The poller outputs v1.1-compatible tweet objects matching parser expectations."
 }

@@ -1,0 +1,22 @@
+{
+  "project_type": "AWS Serverless application (SAM) with Python Lambda functions and Vue.js frontend",
+  "language": "Python 3.8 (Lambda runtime), JavaScript/Vue.js (frontend)",
+  "build_system": "AWS SAM (sam build / sam deploy), npm for webapp",
+  "test_framework": "No test framework configured - no test files exist in the repository",
+  "build_command": "sam build (requires Python 3.8 or Docker)",
+  "test_command": "No automated tests exist in this project",
+  "verification_instructions": "1. Verify Python syntax by importing the modified modules. 2. Validate template.yaml is well-formed YAML. 3. Verify tweepy can be imported with the correct API calls.",
+  "snapshot_or_generated_files": null,
+  "setup_instructions": "1. Install Python 3.8+ 2. pip install tweepy boto3 for local validation",
+  "environment_constraints": "OPEN_INTERNET network mode - can install packages freely. Python 3.10+ available via pyenv. No SAM CLI installed, so validation will be via Python syntax checks and import validation.",
+  "contribution_requirements": "Work against master branch. Focus on specific change. Ensure local tests pass.",
+  "key_patterns": "Lambda handlers follow pattern: index.py with handler(event, context) function. SSM parameters fetched at module load time. Environment variables defined in template.yaml. Layers provide shared dependencies (requests, aws_xray_sdk, aws_embedded_metrics). The poller sends batches of tweet objects directly to the parser lambda via async invoke.",
+  "relevant_files": [
+    "lambdas/poller/index.py",
+    "lambdas/poller/requirements.txt",
+    "lambdas/parser/index.py",
+    "template.yaml",
+    "README.md"
+  ],
+  "directory_structure": "lambdas/ - individual Lambda function directories each with index.py and optional requirements.txt. layers/ - shared dependency layers (core, pandas). webapp/ - Vue.js 3 frontend. template.yaml - SAM template defining all resources."
+}
