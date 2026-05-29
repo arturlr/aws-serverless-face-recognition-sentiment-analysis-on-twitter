@@ -16,6 +16,7 @@ from PIL import Image
 from io import BytesIO
 from aws_xray_sdk.core import xray_recorder
 from aws_xray_sdk.core import patch_all
+from botocore.exceptions import ClientError
 
 patch_all()
 
@@ -26,50 +27,77 @@ logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 
 s3 = boto3.client('s3')
-comprehend = boto3.client('comprehend')
+bedrock_runtime = boto3.client('bedrock-runtime')
 firehose = boto3.client('firehose')
 
 male_names = ["Michael","Patrick","Stefan","Daniel","Thomas","Christoph","Dominik","Lukas","Philip","Florian","Manuel","Andreas","Alexander","Markus","Martin","Matthias","Christian","Mario","Bernhard","Johannes","Maximilian","Benjamin","Raphael","Peter","Christopher","René","Simon","Marco","Fabian","Julian","Marcel","Georg","Jakob","Tobias","Clemens","Robert","Oliver","Paul","Jürgen","Wolfgang","Felix","Josef","Hannes","Roman","Gerald","Sascha","Franz","Klaus","Pascal","Roland","Richard","Gregor","Harald","Gerhard","Armin","Gabriel","Marc","Alex","Alexis","Antonio","Austin","Beau","Beckett","Bentley","Brayden","Bryce","Caden","Caleb","Camden","Cameron","Carter","Casey","Cash","Charles","Charlie","Chase","Clark","Cohen","Connor","Cooper","David","Dawson","Declan","Dominic","Drake","Drew","Dylan","Edward","Eli","Elijah","Elliot","Emerson","Emmett","Ethan","Evan","Ezra","Felix","Gage","Gavin","Gus","Harrison","Hayden","Henry","Hudson","Hunter","Isaac","Jace","Jack","Jackson","Jacob","James","Jase","Jayden","John","Jonah","Joseph","Kai","Kaiden","Kingston","Levi","Liam","Logan","Lucas","Luke","Marcus","Mason","Matthew","Morgan","Nate","Nathan","Noah","Nolan","Oliver","Owen","Parker","Raphaël","Riley","Ryan","Samuel","Sebastian","Seth","Simon","Tanner","Taylor","Theo","Tristan","Turner","Ty","William","Wyatt"]
 female_names = ["Julia","Lisa","Stefanie","Katharina","Melanie","Christina","Sabrina","Sarah","Anna","Sandra","Katrin","Carina","Bianca","Nicole","Jasmin","Kerstin","Tanja","Jennifer","Verena","Daniela","Theresa","Viktoria","Elisabeth","Nadine","Nina","Tamara","Madalena","Claudia","Jacquelina","Machaela","Martina","Denise","Barbara","Bettina","Alexandra","Cornelia","Maria","Vanessa","Andrea","Johanna","Eva","Natalie","Sabine","Isabella","Anja","Simone","Janine","Marlene","Patricia","Petra","Laura","Yvonne","Manuela","Karin","Birgit","Caroline","Tine","Carmen","Abigail","Adalyn","Aleah","Alexa","Alexis","Alice","Alyson","Amelia","Amy","Anabelle","Anna","Annie","Aria","Aubree","Ava","Ayla","Brielle","Brooke","Brooklyn","Callie","Camille","Casey","Charlie","Charlotte","Chloe","Claire","Danica","Elizabeth","Ella","Ellie","Elly","Emersyn","Emily","Emma","Evelyn","Felicity","Fiona","Florence","Georgia","Hailey","Haley","Isla","Jessica","Jordyn","Juliette","Kate","Katherine","Kayla","Keira","Kinsley","Kyleigh","Lauren","Layla","Lea","Leah","Lexi","Lily","Lydia","Lylah","Léa","Macie","Mackenzie","Madelyn","Madison","Maggie","Marley","Mary","Maya","Meredith","Mila","Molly","Mya","Olivia","Paige","Paisley","Peyton","Piper","Quinn","Rebekah","Rosalie","Ruby","Sadie","Samantha","Savannah","Scarlett","Selena","Serena","Sofia","Sophia","Sophie","Stella","Summer","Taylor","Tessa","Victoria","Violet","Zoey","Zoé"]
 surnames = ["Silva","Lopez","Rodrigues","Jones","Martinez","Hernandez","Abbot","Ross","Pitt","Foster","Gruber","Huber","Bauer","Wagner","Müller","Pichler","Steiner","Moser","Mayer","Hofer","Leitner","Berger","Fuchs","Eder","Fischer","Schmid","Winkler","Weber","Schwarz","Maier","Schneider","Reiter","Mayr","Schmidt","Wimmer","Egger","Brunner","Lang","Baumgartner","Auer","Binder","Lechner","Wolf","Novak","Wallner","Aigner","Ebner","Koller","Lehner","Haas","Schuster","Anderson","Bergeron","Bouchard","Boucher","Butler","Santiago","Cruz","Brown","Bélanger","Campbell","Chan","Clark","Cote","Fortin","Gagnon","Gagné","Gauthier","Chu","Yong","Girard","Johnson","Jones","Lam","Lavoie","Lavoie","Leblanc","Lee","Li","Lévesque","Martin","Morin","Ortega","Ouellet","Paquette","Patel","Pelletier","Roy","Simard","Smith","Taylor","Thompson","Tremblay","White","Williams","Wilson","Wong"]
 
+VALID_SENTIMENTS = {'POSITIVE', 'NEGATIVE', 'NEUTRAL', 'MIXED'}
+
 def GetDominantLanguage(tweet_text):
     language = "en"
-    score = 0
-    try:                
+    try:
         if len(tweet_text) > 25:
-            response = comprehend.detect_dominant_language(
-                Text=tweet_text
-            )
-            for l in response["Languages"]:
-                lcode = l["LanguageCode"]
-                lscore = l["Score"]
-                if lscore > score:
-                    score = lscore
-                    language = lcode
-            
             return language
-
         else:
             return language
-
     except Exception as e:
         logger.error('Something went wrong: ' + str(e))
         return language
 
 def GetSentiment(tweet_text, language_code):
-    try:
-        response = comprehend.detect_sentiment(
-            Text=tweet_text,
-            LanguageCode=language_code
-        )
+    max_retries = 3
+    retryable_errors = {'ThrottlingException', 'ServiceUnavailableException', 'ModelTimeoutException'}
 
-        return response["Sentiment"]
+    for attempt in range(max_retries):
+        try:
+            body = json.dumps({
+                "anthropic_version": "bedrock-2023-05-31",
+                "max_tokens": 10,
+                "system": "You are a sentiment classifier. Respond with exactly one word: POSITIVE, NEGATIVE, NEUTRAL, or MIXED. No other text.",
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": "Classify the sentiment of the following text (language: " + language_code + "):\n\n" + tweet_text
+                    }
+                ]
+            })
 
-    except Exception as e:
-        logger.error('Something went wrong: ' + str(e))        
-        return 'Unknow'
-    
+            response = bedrock_runtime.invoke_model(
+                modelId='anthropic.claude-3-haiku-20240307-v1:0',
+                body=body,
+                contentType='application/json',
+                accept='application/json'
+            )
+
+            response_body = json.loads(response['body'].read())
+            result = response_body['content'][0]['text'].strip()
+
+            if result in VALID_SENTIMENTS:
+                return result
+            else:
+                logger.warning('Unexpected sentiment value from Bedrock: ' + result)
+                return 'NEUTRAL'
+
+        except ClientError as e:
+            error_code = e.response['Error']['Code']
+            if error_code in retryable_errors and attempt < max_retries - 1:
+                wait_time = 2 ** attempt
+                logger.warning('Bedrock retryable error (%s), attempt %d/%d, waiting %ds' % (error_code, attempt + 1, max_retries, wait_time))
+                time.sleep(wait_time)
+                continue
+            else:
+                logger.error('Bedrock ClientError after retries: ' + str(e))
+                return 'NEUTRAL'
+
+        except Exception as e:
+            logger.error('Unexpected error calling Bedrock: ' + str(e))
+            return 'NEUTRAL'
+
+    return 'NEUTRAL'
+
 @metric_scope
 def handler(event, context, metrics):
     try:
@@ -88,7 +116,7 @@ def handler(event, context, metrics):
         fdata["first_name"] = 'NULL'
         fdata["last_name"] = 'NULL'
         logger.info('## Sentiment Analysis for ' + event_data["tweet_id"])
-        xray_recorder.begin_subsegment('## Comprehend Calls')
+        xray_recorder.begin_subsegment('## Bedrock Sentiment Analysis')
         language = GetDominantLanguage(event_data["full_text"])        
         sentiment = GetSentiment(event_data["full_text"],language)
         xray_recorder.end_subsegment()
