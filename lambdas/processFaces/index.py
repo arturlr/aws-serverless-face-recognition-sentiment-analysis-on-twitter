@@ -17,6 +17,7 @@ from io import BytesIO
 from aws_xray_sdk.core import xray_recorder
 from aws_xray_sdk.core import patch_all
 from botocore.exceptions import ClientError
+from botocore.config import Config
 
 patch_all()
 
@@ -27,7 +28,8 @@ logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 
 s3 = boto3.client('s3')
-bedrock_runtime = boto3.client('bedrock-runtime')
+bedrock_config = Config(read_timeout=15, retries={'max_attempts': 0})
+bedrock_runtime = boto3.client('bedrock-runtime', config=bedrock_config)
 firehose = boto3.client('firehose')
 
 male_names = ["Michael","Patrick","Stefan","Daniel","Thomas","Christoph","Dominik","Lukas","Philip","Florian","Manuel","Andreas","Alexander","Markus","Martin","Matthias","Christian","Mario","Bernhard","Johannes","Maximilian","Benjamin","Raphael","Peter","Christopher","René","Simon","Marco","Fabian","Julian","Marcel","Georg","Jakob","Tobias","Clemens","Robert","Oliver","Paul","Jürgen","Wolfgang","Felix","Josef","Hannes","Roman","Gerald","Sascha","Franz","Klaus","Pascal","Roland","Richard","Gregor","Harald","Gerhard","Armin","Gabriel","Marc","Alex","Alexis","Antonio","Austin","Beau","Beckett","Bentley","Brayden","Bryce","Caden","Caleb","Camden","Cameron","Carter","Casey","Cash","Charles","Charlie","Chase","Clark","Cohen","Connor","Cooper","David","Dawson","Declan","Dominic","Drake","Drew","Dylan","Edward","Eli","Elijah","Elliot","Emerson","Emmett","Ethan","Evan","Ezra","Felix","Gage","Gavin","Gus","Harrison","Hayden","Henry","Hudson","Hunter","Isaac","Jace","Jack","Jackson","Jacob","James","Jase","Jayden","John","Jonah","Joseph","Kai","Kaiden","Kingston","Levi","Liam","Logan","Lucas","Luke","Marcus","Mason","Matthew","Morgan","Nate","Nathan","Noah","Nolan","Oliver","Owen","Parker","Raphaël","Riley","Ryan","Samuel","Sebastian","Seth","Simon","Tanner","Taylor","Theo","Tristan","Turner","Ty","William","Wyatt"]
@@ -37,15 +39,8 @@ surnames = ["Silva","Lopez","Rodrigues","Jones","Martinez","Hernandez","Abbot","
 VALID_SENTIMENTS = {'POSITIVE', 'NEGATIVE', 'NEUTRAL', 'MIXED'}
 
 def GetDominantLanguage(tweet_text):
-    language = "en"
-    try:
-        if len(tweet_text) > 25:
-            return language
-        else:
-            return language
-    except Exception as e:
-        logger.error('Something went wrong: ' + str(e))
-        return language
+    # Claude handles multilingual text natively, so explicit language detection is no longer needed.
+    return "en"
 
 def GetSentiment(tweet_text, language_code):
     max_retries = 3
@@ -60,7 +55,7 @@ def GetSentiment(tweet_text, language_code):
                 "messages": [
                     {
                         "role": "user",
-                        "content": "Classify the sentiment of the following text (language: " + language_code + "):\n\n" + tweet_text
+                        "content": "Classify the sentiment of the following text:\n\n<tweet>" + tweet_text + "</tweet>"
                     }
                 ]
             })
