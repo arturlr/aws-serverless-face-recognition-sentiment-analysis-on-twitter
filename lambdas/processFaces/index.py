@@ -43,6 +43,9 @@ def GetDominantLanguage(tweet_text):
     return "en"
 
 def GetSentiment(tweet_text, language_code):
+    # language_code is retained for backward compatibility with the handler's call
+    # pattern (GetDominantLanguage -> GetSentiment) but is not used by the Bedrock
+    # implementation since Claude handles multilingual text natively.
     max_retries = 3
     retryable_errors = {'ThrottlingException', 'ServiceUnavailableException', 'ModelTimeoutException'}
 
@@ -85,12 +88,15 @@ def GetSentiment(tweet_text, language_code):
                 continue
             else:
                 logger.error('Bedrock ClientError after retries: ' + str(e))
+                logger.warning('SENTIMENT_DEGRADED: Returning NEUTRAL fallback due to Bedrock ClientError')
                 return 'NEUTRAL'
 
         except Exception as e:
             logger.error('Unexpected error calling Bedrock: ' + str(e))
+            logger.warning('SENTIMENT_DEGRADED: Returning NEUTRAL fallback due to unexpected error')
             return 'NEUTRAL'
 
+    logger.warning('SENTIMENT_DEGRADED: Returning NEUTRAL fallback after exhausting all retries')
     return 'NEUTRAL'
 
 @metric_scope
