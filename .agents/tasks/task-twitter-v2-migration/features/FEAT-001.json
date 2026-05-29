@@ -27,5 +27,5 @@
     "Run: grep -q 'search_recent_tweets' lambdas/poller/index.py && echo 'v2 search endpoint used' || echo 'MISSING v2 search call'"
   ],
   "blocked_reason": null,
-  "findings": "All verification checks pass. Template YAML requires custom tag constructors for CloudFormation intrinsic functions (safe_load alone fails with !Equals etc), but this is expected for SAM templates. Tweepy 4.16.0 installed and validated successfully. The poller outputs v1.1-compatible tweet objects matching parser expectations."
+  "findings": "All verification checks pass. Template YAML requires custom tag constructors for CloudFormation intrinsic functions (safe_load alone fails with !Equals etc), but this is expected for SAM templates. Tweepy 4.16.0 installed and validated successfully. The poller outputs v1.1-compatible tweet objects matching parser expectations. Post-review fixes applied: (1) Layer CompatibleRuntimes/BuildMethod updated from python3.8 to python3.9 to match Globals runtime. (2) Rate-limit and server error handling added around search_recent_tweets call."
 }
