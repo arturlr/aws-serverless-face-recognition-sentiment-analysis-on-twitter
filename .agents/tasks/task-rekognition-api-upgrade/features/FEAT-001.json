@@ -1,0 +1,32 @@
+{
+  "id": "FEAT-001",
+  "type": "feat",
+  "description": "Create the versioned response contract, configurable attribute set, updated Rekognition API integration, and adapter layer for backward compatibility. This is the core refactoring that introduces: (1) a response schema module defining v1 (legacy) and v2 (enriched) response formats, (2) a configuration module for face analysis attributes, (3) updated Rekognition API calls with latest features, and (4) an adapter that translates between the enriched internal representation and the legacy format expected by processFaces.",
+  "status": "in_progress",
+  "steps": [
+    "Create a new shared module at lambdas/rekognition/rekognition_contract.py that defines: (a) RekognitionResponseV1 - a dict-based schema matching the current output format (facerecords as raw FaceDetails list, image_url, full_text, tweet_id), (b) RekognitionResponseV2 - an enriched schema that adds schema_version field, analysis_metadata (timestamp, attributes_requested, api_version), structured face_analyses list (each face gets id, confidence, demographics {gender, age_range, smile}, emotions list with type+confidence, bounding_box, quality {brightness, sharpness}, pose {pitch, roll, yaw}, landmarks list, and raw_attributes for forward compatibility), and moderation_result with labels and model_version. Include a SCHEMA_VERSION constant set to '2.0'.",
+    "Create a configuration module at lambdas/rekognition/config.py that defines: (a) DEFAULT_ATTRIBUTES = ['ALL'] for backward compatibility, (b) ATTRIBUTE_PRESETS dict mapping preset names to attribute lists: 'minimal' -> ['DEFAULT'], 'standard' -> ['DEFAULT', 'EMOTIONS', 'AGE_RANGE', 'GENDER'], 'full' -> ['ALL'], (c) MIN_MODERATION_CONFIDENCE = 50 (current behavior), (d) a get_attributes(preset_name_or_list) function that resolves either a preset name or a custom list into the Attributes parameter for DetectFaces, (e) Environment variable REKOGNITION_ATTRIBUTE_PRESET that defaults to 'full' to match current behavior.",
+    "Create the adapter layer at lambdas/rekognition/adapter.py that provides: (a) to_v1(v2_response) - converts a V2 response back to V1 format by extracting the face_analyses back into the raw FaceDetails format expected by processFaces (Gender, Emotions, AgeRange, BoundingBox, Confidence fields), (b) to_v2(raw_face_details, moderation_response, image_url, full_text, tweet_id, attributes_requested) - converts raw API responses into the V2 structured format, (c) adapt_response(v2_response, target_version='v1') - dispatcher that routes to the correct adapter based on requested version. The adapter must preserve all existing fields that processFaces uses: face['Confidence'], face['Gender']['Value'], face['Emotions'], face['AgeRange'], face['BoundingBox'].",
+    "Refactor lambdas/rekognition/index.py to: (a) import config.get_attributes and adapter.to_v2 and adapter.to_v1, (b) read REKOGNITION_ATTRIBUTE_PRESET and REKOGNITION_RESPONSE_VERSION env vars (default 'full' and 'v1' respectively), (c) replace hardcoded attributes=['DEFAULT','ALL'] with config.get_attributes(preset), (d) after detect_faces call, build the V2 response using adapter.to_v2(), (e) when response version is 'v1' (default), use adapter.to_v1() to produce the legacy format that processFaces expects, (f) when response version is 'v2', return the V2 format directly, (g) keep the existing retry logic and moderation check unchanged, (h) keep the existing return format {'result': 'Succeed', 'count': str, 'data': json.dumps(hdata)} for V1 mode so Step Functions and processFaces continue working without changes.",
+    "Update template.yaml to add two new environment variables to the Rekognition function: REKOGNITION_ATTRIBUTE_PRESET (default 'full') and REKOGNITION_RESPONSE_VERSION (default 'v1'). This ensures backward compatibility - the deployed system behaves identically to before unless an operator explicitly changes the version.",
+    "Create unit tests at tests/test_rekognition_contract.py that verify: (a) V2 schema structure has all required fields, (b) to_v1 adapter correctly produces the legacy format from a V2 response, (c) to_v2 correctly builds structured response from raw Rekognition API output, (d) round-trip: to_v2 then to_v1 produces output matching the original raw FaceDetails format that processFaces expects, (e) config.get_attributes resolves presets correctly, (f) unknown preset raises ValueError. Use mocked Rekognition API responses based on actual API response structures.",
+    "Create tests/test_rekognition_handler.py that tests the refactored handler by mocking boto3 rekognition client and requests.get, verifying: (a) V1 mode returns the same format as before (result/count/data keys, data contains facerecords), (b) V2 mode returns enriched format with schema_version field, (c) moderation path still returns {'result': 'Moderated'}, (d) retry logic still works on simulated exceptions."
+  ],
+  "acceptance_criteria": [
+    "Running pytest tests/test_rekognition_contract.py passes all tests verifying V1/V2 schema conversion",
+    "Running pytest tests/test_rekognition_handler.py passes all tests verifying the handler works in both V1 and V2 modes",
+    "python -m py_compile lambdas/rekognition/index.py succeeds without errors",
+    "python -m py_compile lambdas/rekognition/adapter.py succeeds without errors",
+    "python -m py_compile lambdas/rekognition/config.py succeeds without errors",
+    "python -m py_compile lambdas/rekognition/rekognition_contract.py succeeds without errors",
+    "The refactored rekognition handler in V1 mode produces output identical in structure to the original handler (result, count, data keys with facerecords containing Gender, Emotions, AgeRange, BoundingBox, Confidence)",
+    "ProcessFaces Lambda (lambdas/processFaces/index.py) requires NO changes - it continues working with the V1 adapter output",
+    "template.yaml includes REKOGNITION_ATTRIBUTE_PRESET and REKOGNITION_RESPONSE_VERSION env vars with backward-compatible defaults"
+  ],
+  "verification": [
+    "Run: pip install pytest boto3 requests moto && pytest tests/ -v",
+    "Run: python -m py_compile lambdas/rekognition/index.py && python -m py_compile lambdas/rekognition/adapter.py && python -m py_compile lambdas/rekognition/config.py && python -m py_compile lambdas/rekognition/rekognition_contract.py"
+  ],
+  "blocked_reason": null,
+  "findings": ""
+}

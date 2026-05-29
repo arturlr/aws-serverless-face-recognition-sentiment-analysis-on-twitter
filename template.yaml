@@ -356,6 +356,8 @@ Resources:
       Environment:
         Variables:
           BUCKET_NAME: !Ref Bucket
+          REKOGNITION_ATTRIBUTE_PRESET: 'full'
+          REKOGNITION_RESPONSE_VERSION: 'v1'
       Policies:
         - S3CrudPolicy:
             BucketName:
