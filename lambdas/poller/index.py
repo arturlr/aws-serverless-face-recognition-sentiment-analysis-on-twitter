@@ -115,7 +115,14 @@ def search(search_text, since_id=None, next_token=None):
     if next_token:
         kwargs['next_token'] = next_token
 
-    response = TWITTER.search_recent_tweets(**kwargs)
+    try:
+        response = TWITTER.search_recent_tweets(**kwargs)
+    except tweepy.TooManyRequests:
+        print("WARN: X API rate limit reached. Skipping this poll; will retry on next scheduled invocation.")
+        return {'tweets': [], 'newest_id': None, 'next_token': None}
+    except tweepy.TwitterServerError as e:
+        print("WARN: X API server error ({}). Skipping this poll; will retry on next scheduled invocation.".format(e))
+        return {'tweets': [], 'newest_id': None, 'next_token': None}
 
     tweets = []
     if response.data is None:

@@ -173,10 +173,10 @@ Resources:
       Description: requests awsxray emf
       ContentUri: ./layers/core
       CompatibleRuntimes:
-        - python3.8
+        - python3.9
       RetentionPolicy: Delete
     Metadata:
-      BuildMethod: python3.8
+      BuildMethod: python3.9
 
   PandasLayer:
     Type: AWS::Serverless::LayerVersion
@@ -184,10 +184,10 @@ Resources:
       Description: pandas numpy
       ContentUri: ./layers/pandas
       CompatibleRuntimes:
-        - python3.8
+        - python3.9
       RetentionPolicy: Delete
     Metadata:
-      BuildMethod: python3.8
+      BuildMethod: python3.9
 
   Poller:
     Type: AWS::Serverless::Function
