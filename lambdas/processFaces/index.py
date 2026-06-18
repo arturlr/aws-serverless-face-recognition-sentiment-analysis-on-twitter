@@ -21,54 +21,88 @@ patch_all()
 
 BUCKET_NAME = os.getenv('BUCKET_NAME')
 FireHoseName = os.getenv('TwitterDeliveryStream')
+BEDROCK_MODEL_ID = os.getenv('BEDROCK_MODEL_ID', 'amazon.nova-lite-v1:0')
 
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 
 s3 = boto3.client('s3')
-comprehend = boto3.client('comprehend')
+bedrock_runtime = boto3.client('bedrock-runtime')
 firehose = boto3.client('firehose')
 
 male_names = ["Michael","Patrick","Stefan","Daniel","Thomas","Christoph","Dominik","Lukas","Philip","Florian","Manuel","Andreas","Alexander","Markus","Martin","Matthias","Christian","Mario","Bernhard","Johannes","Maximilian","Benjamin","Raphael","Peter","Christopher","René","Simon","Marco","Fabian","Julian","Marcel","Georg","Jakob","Tobias","Clemens","Robert","Oliver","Paul","Jürgen","Wolfgang","Felix","Josef","Hannes","Roman","Gerald","Sascha","Franz","Klaus","Pascal","Roland","Richard","Gregor","Harald","Gerhard","Armin","Gabriel","Marc","Alex","Alexis","Antonio","Austin","Beau","Beckett","Bentley","Brayden","Bryce","Caden","Caleb","Camden","Cameron","Carter","Casey","Cash","Charles","Charlie","Chase","Clark","Cohen","Connor","Cooper","David","Dawson","Declan","Dominic","Drake","Drew","Dylan","Edward","Eli","Elijah","Elliot","Emerson","Emmett","Ethan","Evan","Ezra","Felix","Gage","Gavin","Gus","Harrison","Hayden","Henry","Hudson","Hunter","Isaac","Jace","Jack","Jackson","Jacob","James","Jase","Jayden","John","Jonah","Joseph","Kai","Kaiden","Kingston","Levi","Liam","Logan","Lucas","Luke","Marcus","Mason","Matthew","Morgan","Nate","Nathan","Noah","Nolan","Oliver","Owen","Parker","Raphaël","Riley","Ryan","Samuel","Sebastian","Seth","Simon","Tanner","Taylor","Theo","Tristan","Turner","Ty","William","Wyatt"]
 female_names = ["Julia","Lisa","Stefanie","Katharina","Melanie","Christina","Sabrina","Sarah","Anna","Sandra","Katrin","Carina","Bianca","Nicole","Jasmin","Kerstin","Tanja","Jennifer","Verena","Daniela","Theresa","Viktoria","Elisabeth","Nadine","Nina","Tamara","Madalena","Claudia","Jacquelina","Machaela","Martina","Denise","Barbara","Bettina","Alexandra","Cornelia","Maria","Vanessa","Andrea","Johanna","Eva","Natalie","Sabine","Isabella","Anja","Simone","Janine","Marlene","Patricia","Petra","Laura","Yvonne","Manuela","Karin","Birgit","Caroline","Tine","Carmen","Abigail","Adalyn","Aleah","Alexa","Alexis","Alice","Alyson","Amelia","Amy","Anabelle","Anna","Annie","Aria","Aubree","Ava","Ayla","Brielle","Brooke","Brooklyn","Callie","Camille","Casey","Charlie","Charlotte","Chloe","Claire","Danica","Elizabeth","Ella","Ellie","Elly","Emersyn","Emily","Emma","Evelyn","Felicity","Fiona","Florence","Georgia","Hailey","Haley","Isla","Jessica","Jordyn","Juliette","Kate","Katherine","Kayla","Keira","Kinsley","Kyleigh","Lauren","Layla","Lea","Leah","Lexi","Lily","Lydia","Lylah","Léa","Macie","Mackenzie","Madelyn","Madison","Maggie","Marley","Mary","Maya","Meredith","Mila","Molly","Mya","Olivia","Paige","Paisley","Peyton","Piper","Quinn","Rebekah","Rosalie","Ruby","Sadie","Samantha","Savannah","Scarlett","Selena","Serena","Sofia","Sophia","Sophie","Stella","Summer","Taylor","Tessa","Victoria","Violet","Zoey","Zoé"]
 surnames = ["Silva","Lopez","Rodrigues","Jones","Martinez","Hernandez","Abbot","Ross","Pitt","Foster","Gruber","Huber","Bauer","Wagner","Müller","Pichler","Steiner","Moser","Mayer","Hofer","Leitner","Berger","Fuchs","Eder","Fischer","Schmid","Winkler","Weber","Schwarz","Maier","Schneider","Reiter","Mayr","Schmidt","Wimmer","Egger","Brunner","Lang","Baumgartner","Auer","Binder","Lechner","Wolf","Novak","Wallner","Aigner","Ebner","Koller","Lehner","Haas","Schuster","Anderson","Bergeron","Bouchard","Boucher","Butler","Santiago","Cruz","Brown","Bélanger","Campbell","Chan","Clark","Cote","Fortin","Gagnon","Gagné","Gauthier","Chu","Yong","Girard","Johnson","Jones","Lam","Lavoie","Lavoie","Leblanc","Lee","Li","Lévesque","Martin","Morin","Ortega","Ouellet","Paquette","Patel","Pelletier","Roy","Simard","Smith","Taylor","Thompson","Tremblay","White","Williams","Wilson","Wong"]
 
-def GetDominantLanguage(tweet_text):
+def GetSentimentWithBedrock(tweet_text):
+    """
+    Uses Amazon Bedrock with Amazon Nova to detect both language and sentiment
+    in a single API call, replacing the previous Comprehend-based approach.
+    Returns a tuple of (sentiment, language_code).
+    """
+    sentiment = "NEUTRAL"
     language = "en"
-    score = 0
-    try:                
-        if len(tweet_text) > 25:
-            response = comprehend.detect_dominant_language(
-                Text=tweet_text
-            )
-            for l in response["Languages"]:
-                lcode = l["LanguageCode"]
-                lscore = l["Score"]
-                if lscore > score:
-                    score = lscore
-                    language = lcode
-            
-            return language
-
-        else:
-            return language
-
-    except Exception as e:
-        logger.error('Something went wrong: ' + str(e))
-        return language
-
-def GetSentiment(tweet_text, language_code):
+    
     try:
-        response = comprehend.detect_sentiment(
-            Text=tweet_text,
-            LanguageCode=language_code
+        if len(tweet_text) < 10:
+            return sentiment, language
+
+        prompt = (
+            "Analyze the following text and provide:\n"
+            "1. The dominant language as an ISO 639-1 two-letter code (e.g., 'en', 'es', 'fr')\n"
+            "2. The overall sentiment as exactly one of: POSITIVE, NEGATIVE, NEUTRAL, MIXED\n\n"
+            f"Text: \"{tweet_text}\"\n\n"
+            "Respond ONLY in this exact JSON format with no additional text:\n"
+            "{\"language\": \"<language_code>\", \"sentiment\": \"<SENTIMENT>\"}"
         )
 
-        return response["Sentiment"]
+        body = json.dumps({
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [{"text": prompt}]
+                }
+            ],
+            "inferenceConfig": {
+                "maxTokens": 100,
+                "temperature": 0.0
+            }
+        })
+
+        response = bedrock_runtime.invoke_model(
+            modelId=BEDROCK_MODEL_ID,
+            contentType="application/json",
+            accept="application/json",
+            body=body
+        )
+
+        response_body = json.loads(response['body'].read())
+        result_text = response_body['output']['message']['content'][0]['text']
+        
+        # Parse the JSON response from Nova
+        # Handle cases where the model might wrap in markdown code blocks
+        result_text = result_text.strip()
+        if result_text.startswith("```"):
+            result_text = result_text.split("\n", 1)[1] if "\n" in result_text else result_text[3:]
+            result_text = result_text.rsplit("```", 1)[0]
+        
+        result = json.loads(result_text.strip())
+        
+        language = result.get("language", "en")
+        raw_sentiment = result.get("sentiment", "NEUTRAL").upper()
+        
+        # Validate sentiment value
+        valid_sentiments = ["POSITIVE", "NEGATIVE", "NEUTRAL", "MIXED"]
+        if raw_sentiment in valid_sentiments:
+            sentiment = raw_sentiment
+        else:
+            sentiment = "NEUTRAL"
+            
+        return sentiment, language
 
     except Exception as e:
-        logger.error('Something went wrong: ' + str(e))        
-        return 'Unknow'
+        logger.error('Bedrock sentiment analysis error: ' + str(e))
+        return sentiment, language
     
 @metric_scope
 def handler(event, context, metrics):
@@ -88,9 +122,8 @@ def handler(event, context, metrics):
         fdata["first_name"] = 'NULL'
         fdata["last_name"] = 'NULL'
         logger.info('## Sentiment Analysis for ' + event_data["tweet_id"])
-        xray_recorder.begin_subsegment('## Comprehend Calls')
-        language = GetDominantLanguage(event_data["full_text"])        
-        sentiment = GetSentiment(event_data["full_text"],language)
+        xray_recorder.begin_subsegment('## Bedrock Sentiment Analysis')
+        sentiment, language = GetSentimentWithBedrock(event_data["full_text"])
         xray_recorder.end_subsegment()
 
         for face in identified_faces:                     
