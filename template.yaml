@@ -373,13 +373,18 @@ Resources:
         Variables:
           BUCKET_NAME: !Ref Bucket
           TwitterDeliveryStream: !Ref TwitterDeliveryStream
+          BEDROCK_MODEL_ID: amazon.nova-lite-v1:0
       Policies:
         - arn:aws:iam::aws:policy/AWSXrayWriteOnlyAccess
         - SSMParameterReadPolicy:
             ParameterName: !Ref SSMParameterPrefix
         - FirehoseCrudPolicy:
             DeliveryStreamName: "*"        
-        - ComprehendBasicAccessPolicy: {}
+        - Statement:
+            Effect: Allow
+            Action:
+              - bedrock:InvokeModel
+            Resource: !Sub arn:aws:bedrock:${AWS::Region}::foundation-model/amazon.nova-lite-v1:0
         - S3CrudPolicy:
             BucketName:
               !Ref Bucket
